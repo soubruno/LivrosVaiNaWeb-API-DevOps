@@ -16,6 +16,16 @@ services:
       retries: 5
 
   api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql://livros_user:livros_password@db:5432/livros_db
+    depends_on:
+      db:
+        condition: service_healthy
     image: brunocalistenia/livros-vai-na-web-api:latest
     build:
       context: .
