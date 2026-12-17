@@ -37,6 +37,7 @@ def doar():
 
     return jsonify({"mensagem": "Livro cadastrado com sucesso"}), 201
 
+
 @bp.route("/livros", methods=["GET"])
 def listar_livros():
     with get_connection() as conn:
@@ -54,6 +55,7 @@ def listar_livros():
         ]
 
     return jsonify(livros_formatados)
+
 
 @bp.route("/health", methods=["GET"])
 def health():
