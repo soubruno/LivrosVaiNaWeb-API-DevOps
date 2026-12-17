@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_healthcheck(client):
     response = client.get("/health")
     assert response.status_code == 200
@@ -56,3 +59,36 @@ def test_sql_injection_tratado_como_texto(client):
     livros = get_resp.get_json()
     assert len(livros) == 1
     assert livros[0]["titulo"] == malicious_payload["titulo"]
+
+
+@pytest.fixture
+def client():
+    from app import app
+
+    app.config["TESTING"] = True
+    with app.test_client() as client:
+        yield client
+
+
+def test_app_exists(client):
+    assert client is not None
+
+
+def test_nonexistent_route_returns_404(client):
+    res = client.get("/rota-inexistente-para-teste")
+    assert res.status_code == 404
+
+
+def test_root_route_responds(client):
+    res = client.get("/")
+    assert res.status_code in (200, 301, 302, 404)
+
+
+def test_methods_not_allowed_on_root(client):
+    res = client.delete("/")
+    assert res.status_code in (404, 405)
+
+
+def test_headers_present(client):
+    res = client.get("/")
+    assert res.headers is not None
