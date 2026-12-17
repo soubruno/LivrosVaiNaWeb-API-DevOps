@@ -139,3 +139,5 @@ Esta API pode ser facilmente integrada com aplicações em **React** ou outras t
 
 Este projeto foi desenvolvido como parte da formação **Full Stack - Vai Na Web**.  
 Fique à vontade para colaborar, testar, sugerir e melhorar! 🚀
+
+- Hotfix v1.0.1 aplicado em producao
