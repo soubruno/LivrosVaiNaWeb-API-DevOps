@@ -3,9 +3,11 @@ from app.database import get_connection
 
 bp = Blueprint("routes", __name__)
 
+
 @bp.route("/")
 def mensagem_inicial():
     return "<h2>Seja Bem Vindo!</h2>"
+
 
 @bp.route("/doar", methods=["POST"])
 def doar():
