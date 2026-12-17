@@ -20,6 +20,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
     environment:
       DATABASE_URL: postgresql://livros_user:livros_password@db:5432/livros_db
       DB_HOST: db
@@ -27,8 +29,6 @@ services:
       DB_NAME: livros_db
       DB_USER: livros_user
       DB_PASSWORD: livros_password
-    ports:
-      - "5000:5000"
     depends_on:
       db:
         condition: service_healthy
