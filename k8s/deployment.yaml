@@ -18,6 +18,9 @@ spec:
         - name: livros-api
           image: livros-vai-na-web-api:local
           imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 5000
           envFrom:

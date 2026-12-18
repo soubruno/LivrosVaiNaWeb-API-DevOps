@@ -1,3 +1,10 @@
+import sys
+import types
+from unittest.mock import MagicMock
+
+import app.database as database
+
+
 def test_healthcheck(client):
     response = client.get("/health")
     assert response.status_code == 200
@@ -56,3 +63,77 @@ def test_sql_injection_tratado_como_texto(client):
     livros = get_resp.get_json()
     assert len(livros) == 1
     assert livros[0]["titulo"] == malicious_payload["titulo"]
+
+
+def test_doar_sem_json(client):
+    response = client.post(
+        "/doar",
+        data="null",
+        content_type="application/json"
+    )
+
+    assert response.status_code == 400
+    assert "erro" in response.get_json()
+
+
+def test_healthcheck_com_erro_no_banco(client, monkeypatch):
+    def falhar_conexao():
+        raise RuntimeError("Banco indisponível")
+
+    monkeypatch.setattr("app.routes.get_connection", falhar_conexao)
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json() == {"status": "error"}
+
+
+def test_get_connection_postgres(monkeypatch):
+    fake_psycopg = types.ModuleType("psycopg")
+    fake_rows = types.ModuleType("psycopg.rows")
+
+    fake_rows.dict_row = object()
+    fake_psycopg.connect = MagicMock(return_value="conexao_postgres")
+
+    monkeypatch.setitem(sys.modules, "psycopg", fake_psycopg)
+    monkeypatch.setitem(sys.modules, "psycopg.rows", fake_rows)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://teste")
+
+    connection = database.get_connection()
+
+    assert connection == "conexao_postgres"
+    fake_psycopg.connect.assert_called_once_with(
+        "postgresql://teste",
+        row_factory=fake_rows.dict_row
+    )
+
+
+def test_execute_postgres():
+    conn = MagicMock()
+
+    database.execute(
+        conn,
+        "SELECT * FROM LIVROS WHERE id = ?",
+        (1,)
+    )
+
+    conn.execute.assert_called_once_with(
+        "SELECT * FROM LIVROS WHERE id = %s",
+        (1,)
+    )
+
+
+def test_init_db_postgres(monkeypatch):
+    conn = MagicMock()
+    context = MagicMock()
+    context.__enter__.return_value = conn
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://teste")
+    monkeypatch.setattr(database, "get_connection", lambda: context)
+
+    database.init_db()
+
+    executed_sql = conn.execute.call_args[0][0]
+
+    assert "CREATE TABLE IF NOT EXISTS LIVROS" in executed_sql
+    assert "SERIAL PRIMARY KEY" in executed_sql

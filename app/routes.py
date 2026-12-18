@@ -1,5 +1,6 @@
+
 from flask import Blueprint, request, jsonify
-from app.database import get_connection
+from app.database import get_connection, execute
 
 bp = Blueprint("routes", __name__)
 
@@ -25,15 +26,14 @@ def doar():
         return jsonify({"erro": "Todos os campos são obrigatórios"}), 400
 
     with get_connection() as conn:
-        # Usando parâmetros para evitar SQL Injection
-        conn.execute(
+        execute(
+            conn,
             """
             INSERT INTO LIVROS (titulo, categoria, autor, image_url)
             VALUES (?, ?, ?, ?)
             """,
             (titulo, categoria, autor, image_url)
         )
-        conn.commit()
 
     return jsonify({"mensagem": "Livro cadastrado com sucesso"}), 201
 
@@ -41,7 +41,10 @@ def doar():
 @bp.route("/livros", methods=["GET"])
 def listar_livros():
     with get_connection() as conn:
-        livros = conn.execute("SELECT * FROM LIVROS").fetchall()
+        livros = execute(
+            conn,
+            "SELECT * FROM LIVROS"
+        ).fetchall()
 
         livros_formatados = [
             {
@@ -59,5 +62,11 @@ def listar_livros():
 
 @bp.route("/health", methods=["GET"])
 def health():
-    """Endpoint de healthcheck (útil para Docker e Kubernetes)"""
-    return jsonify({"status": "ok"}), 200
+    try:
+        with get_connection() as conn:
+            execute(conn, "SELECT 1")
+
+        return jsonify({"status": "ok"}), 200
+
+    except Exception:
+        return jsonify({"status": "error"}), 503

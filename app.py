@@ -60,10 +60,13 @@ def doar():
     # Conectamos ao banco de dados usando a variável conn
     with sqlite3.connect("database.db") as conn:
         # Executamos um comando SQL para inserir os dados na tabela LIVROS
-        conn.execute(f"""
-                    INSERT INTO LIVROS (titulo,categoria,autor,image_url)
-                    VALUES ("{titulo}", "{categoria}", "{autor}", "{image_url}")
-        """)
+        conn.execute(
+            """
+            INSERT INTO LIVROS (titulo, categoria, autor, image_url)
+            VALUES (?, ?, ?, ?)
+            """,
+            (titulo, categoria, autor, image_url)
+        )
 
         # Salvamos as mudanças com commit()
         conn.commit()
@@ -102,4 +105,4 @@ def listar_livros():
 if __name__ == "__main__":
     # Iniciamos o servidor Flask em modo debug
     # O modo debug mostra erros detalhados e recarrega o servidor automaticamente ao salvar o arquivo
-    app.run(debug=True)
+    app.run(debug=False)
