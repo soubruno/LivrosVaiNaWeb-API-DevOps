@@ -88,7 +88,6 @@ def test_healthcheck_com_erro_no_banco(client, monkeypatch):
     assert response.get_json() == {"status": "error"}
 
 
-
 def test_get_connection_postgres(monkeypatch):
     fake_psycopg = types.ModuleType("psycopg")
     fake_rows = types.ModuleType("psycopg.rows")
