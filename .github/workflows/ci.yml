@@ -144,40 +144,40 @@ jobs:
   # ==========================================
   # 4. DEPLOY DE HOMOLOGACAO
   # ==========================================
-   deploy-staging:
-    name: deploy-staging
-    needs: [test-and-lint, security-scan, docker-build]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    deploy-staging:
+      name: deploy-staging
+      needs: [test-and-lint, security-scan, docker-build]
+      if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+      runs-on: ubuntu-latest
+      timeout-minutes: 15
 
-    steps:
-      - name: Trigger Render staging deploy
-        env:
-          RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
-        run: curl -fsS -X POST "$RENDER_HOOK"
+      steps:
+        - name: Trigger Render staging deploy
+          env:
+            RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+          run: curl -fsS -X POST "$RENDER_HOOK"
 
-      - name: Wait for staging API
-        env:
-          STAGING_URL: https://livros-api-staging.onrender.com
-        run: |
-          if [ -z "$STAGING_URL" ]; then
-            echo "STAGING_URL is not configured."
-            exit 1
-          fi
-
-          for i in {1..40}; do
-            if curl -fsS "${STAGING_URL%/}/health"; then
-              echo "Staging API is online."
-              exit 0
+        - name: Wait for staging API
+          env:
+            STAGING_URL: https://livros-api-staging.onrender.com
+          run: |
+            if [ -z "$STAGING_URL" ]; then
+              echo "STAGING_URL is not configured."
+              exit 1
             fi
 
-            echo "Waiting for staging..."
-            sleep 15
-          done
+            for i in {1..40}; do
+              if curl -fsS "${STAGING_URL%/}/health"; then
+                echo "Staging API is online."
+                exit 0
+              fi
 
-          echo "Staging API did not become available."
-          exit 1
+              echo "Waiting for staging..."
+              sleep 15
+            done
+
+            echo "Staging API did not become available."
+            exit 1
 
 
   # ==========================================
