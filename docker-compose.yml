@@ -1,10 +1,11 @@
+
 services:
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: livros_db
       POSTGRES_USER: livros_user
-      POSTGRES_PASSWORD: livros_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5433:5432"
     volumes:
@@ -21,19 +22,15 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "5000:5000"
+      - "5000:10000"
     environment:
-      DATABASE_URL: postgresql://livros_user:livros_password@db:5432/livros_db
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_NAME: livros_db
-      DB_USER: livros_user
-      DB_PASSWORD: livros_password
+      PORT: "10000"
+      DATABASE_URL: postgresql://livros_user:${POSTGRES_PASSWORD}@db:5432/livros_db
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/health')\""]
       interval: 10s
       timeout: 5s
       retries: 5

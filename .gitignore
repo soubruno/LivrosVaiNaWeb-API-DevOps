@@ -42,3 +42,4 @@ temp/
 Thumbs.db
 *.bak
 .wheels_tmp/
+.env
