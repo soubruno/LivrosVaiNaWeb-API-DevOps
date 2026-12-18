@@ -56,3 +56,26 @@ def test_sql_injection_tratado_como_texto(client):
     livros = get_resp.get_json()
     assert len(livros) == 1
     assert livros[0]["titulo"] == malicious_payload["titulo"]
+
+
+def test_doar_sem_json(client):
+    response = client.post(
+        "/doar",
+        data="null",
+        content_type="application/json"
+    )
+
+    assert response.status_code == 400
+    assert "erro" in response.get_json()
+
+
+def test_healthcheck_com_erro_no_banco(client, monkeypatch):
+    def falhar_conexao():
+        raise RuntimeError("Banco indisponível")
+
+    monkeypatch.setattr("app.routes.get_connection", falhar_conexao)
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json() == {"status": "error"}
