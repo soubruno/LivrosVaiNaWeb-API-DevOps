@@ -1,48 +1,230 @@
+
 name: CI Pipeline
 
 on:
   push:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
   pull_request:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
+
+  # ==========================================
+  # 1. TESTES, LINT E SONARCLOUD
+  # ==========================================
   test-and-lint:
+    name: test-and-lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-      - name: Set up Python 3.13
-        uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest flake8
+          pip install -r requirements.txt
+          pip install pytest pytest-cov flake8
 
       - name: Run linter
         run: flake8 app tests --max-line-length=120 --exclude=__pycache__
 
-      - name: Run tests with pytest
+      - name: Run tests with coverage
         env:
           PYTHONPATH: .
-        run: python -m pytest -v
+        run: |
+          python -m pytest -v --cov=app --cov-report=xml:coverage.xml --cov-report=term-missing
 
-  docker-build:
-    needs: test-and-lint
+      - name: SonarCloud analysis
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+
+  # ==========================================
+  # 2. ANALISE DE SEGURANCA
+  # ==========================================
+  security-scan:
+    name: security-scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Semgrep SAST
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" \
+            semgrep/semgrep \
+            semgrep scan --config auto --error /src
+
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
+  # ==========================================
+  # 3. BUILD DOCKER E TRIVY
+  # ==========================================
+  docker-build:
+    name: docker-build
+    needs: [test-and-lint, security-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build Docker image
+      - name: Build image for pull request
+        if: github.event_name == 'pull_request'
         run: docker build -t livros-vai-na-web-api:ci .
+
+      - name: Login to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push staging image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294 # v7.0.0
+        with:
+          context: .
+          push: true
+          tags: |
+            brunocalistenia/livros-vai-na-web-api:staging
+            brunocalistenia/livros-vai-na-web-api:${{ github.sha }}
+
+      - name: Build and push production candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294 # v7.0.0
+        with:
+          context: .
+          push: true
+          tags: |
+            brunocalistenia/livros-vai-na-web-api:staging
+            brunocalistenia/livros-vai-na-web-api:production
+            brunocalistenia/livros-vai-na-web-api:latest
+            brunocalistenia/livros-vai-na-web-api:${{ github.sha }}
+
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ github.event_name == 'pull_request' && 'livros-vai-na-web-api:ci' || github.ref == 'refs/heads/develop' && 'brunocalistenia/livros-vai-na-web-api:staging' || 'brunocalistenia/livros-vai-na-web-api:production' }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+
+  # ==========================================
+  # 4. DEPLOY DE HOMOLOGACAO
+  # ==========================================
+  deploy-staging:
+    name: deploy-staging
+    needs: [test-and-lint, security-scan, docker-build]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Trigger Render staging deploy
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$RENDER_HOOK"
+
+      - name: Wait for staging API
+        env:
+          STAGING_URL: https://livros-api-staging.onrender.com
+        run: |
+          for i in {1..40}; do
+            if curl -fsS "${STAGING_URL%/}/health"; then
+              echo "Staging API is online."
+              exit 0
+            fi
+
+            echo "Waiting for staging..."
+            sleep 15
+          done
+
+          echo "Staging API did not become available."
+          exit 1
+
+
+  # ==========================================
+  # 5. DAST - OWASP ZAP
+  # ==========================================
+  dast-zap:
+    name: dast-zap
+    needs: deploy-staging
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: https://livros-api-staging.onrender.com
+          fail_action: false
+          allow_issue_writing: false
+
+
+  # ==========================================
+  # 6. DEPLOY DE PRODUCAO
+  # ==========================================
+  deploy-production:
+    name: deploy-production
+    needs: [test-and-lint, security-scan, docker-build, dast-zap]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    environment:
+      name: production
+      url: https://livros-api-production.onrender.com
+
+    steps:
+      - name: Trigger Render production deploy
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$RENDER_HOOK"
+
+      - name: Wait for production API
+        run: |
+          for i in {1..40}; do
+            if curl -fsS https://livros-api-production.onrender.com/health; then
+              echo "Production API is online."
+              exit 0
+            fi
+
+            echo "Waiting for production..."
+            sleep 15
+          done
+
+          echo "Production API did not become available."
+          exit 1
